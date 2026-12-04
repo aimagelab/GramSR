@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GramSR — Visual Feature Conditioning for Diffusion-Based Super-Resolution</title>
+<meta name="description" content="GramSR: a one-step diffusion-based super-resolution framework that replaces text conditioning with dense DINOv3 visual features and adds a texture-level LoRA trained with a Gram matrix loss. ICPR 2026.">
+<meta name="author" content="Fabio D'Oronzio, Federico Putamorsi, Leonardo Zini, Marcella Cornia, Lorenzo Baraldi">
+
+<meta property="og:title" content="GramSR: Visual Feature Conditioning for Diffusion-Based Super-Resolution">
+<meta property="og:description" content="One-step diffusion SR conditioned on DINOv3 features, with pixel-, semantic- and texture-level LoRAs. ICPR 2026.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://aimagelab.github.io/GramSR/static/images/method.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%234b52b0'/><text x='16' y='22' font-family='Arial' font-weight='700' font-size='15' text-anchor='middle' fill='white'>SR</text></svg>">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+    onload="renderMathInElement(document.body, { delimiters: [{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}], throwOnError:false });"></script>
+
+<link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+
+<!-- ============== TOP NAVBAR ============== -->
+<nav id="topnav">
+  <div class="nav-inner">
+    <a class="nav-logo" href="#">Gram<span>SR</span></a>
+    <div class="nav-divider"></div>
+    <div class="nav-links">
+      <a class="nav-link" href="#abstract">Abstract</a>
+      <a class="nav-link" href="#contributions">Contributions</a>
+      <a class="nav-link" href="#method">Method</a>
+      <a class="nav-link" href="#results">Results</a>
+      <a class="nav-link" href="#qualitative">Qualitative</a>
+      <a class="nav-link" href="#ablations">Ablations</a>
+      <a class="nav-link" href="#code">Code</a>
+      <a class="nav-link" href="#bibtex">Citation</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ============== HERO ============== -->
+<header class="hero">
+  <div class="container">
+    <h1 class="title" data-reveal data-delay="1">
+      <span class="ours">GramSR</span>: Visual Feature Conditioning for<br>Diffusion-Based Super-Resolution
+    </h1>
+    <p class="subtitle" data-reveal data-delay="2">
+      One-step diffusion super-resolution that swaps <strong>text prompts</strong> for <strong>dense DINOv3 features</strong>
+      and enforces texture consistency with a <strong>Gram matrix</strong> loss.
+    </p>
+
+    <div class="authors" data-reveal data-delay="3">
+      <span class="author"><strong>Fabio D'Oronzio</strong></span>
+      <span class="author"><strong>Federico Putamorsi</strong></span>
+      <span class="author"><strong>Leonardo Zini</strong></span>
+      <span class="author"><strong>Marcella Cornia</strong></span>
+      <span class="author"><strong>Lorenzo Baraldi</strong></span>
+    </div>
+
+    <div class="affiliations" data-reveal data-delay="4">
+      University of Modena and Reggio Emilia, Italy
+    </div>
+
+    <div class="conference-announcement" data-reveal data-delay="5">
+      <span class="conference-banner">ICPR 2026</span>
+    </div>
+
+    <div class="actions" data-reveal data-delay="6">
+      <a class="btn" href="https://arxiv.org/abs/2604.25457" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm0 2.5L17.5 8H14V4.5zM8 12h8v1.6H8V12zm0 3.4h8V17H8v-1.6zm0-6.8h4v1.6H8V8.6z"/></svg>
+        Paper
+      </a>
+      <a class="btn" href="https://github.com/aimagelab/GramSR" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        Code
+      </a>
+      <a class="btn" href="https://github.com/aimagelab/GramSR/tree/main/weights/checkpoints" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5zm0 2.3L18.7 8 12 11.7 5.3 8 12 4.3zM5 9.7l6 3.3v6.6l-6-3.3V9.7zm8 9.9V13l6-3.3v6.6l-6 3.3z"/></svg>
+        Weights
+      </a>
+      <a class="btn" href="#bibtex">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l5 5v13H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm8 1.5V9h4.5L14 4.5zM8.5 13a1.5 1.5 0 0 0-1.5 1.5V18h2v-1.5H8.5V15H10v-2H8.5zm4 0a1.5 1.5 0 0 0-1.5 1.5V18h2v-1.5h-.5V15H14v-2h-1.5z"/></svg>
+        BibTeX
+      </a>
+    </div>
+  </div>
+</header>
+
+<!-- ============== ABSTRACT ============== -->
+<section id="abstract">
+  <div class="container">
+    <h2 class="section-title" data-reveal>Abstract</h2>
+    <div class="abstract" data-reveal data-delay="1">
+      <p>
+        Despite recent advances, single-image super-resolution (SR) remains challenging, especially in real-world scenarios with complex degradations.
+        Diffusion-based SR methods, particularly those built on Stable Diffusion, leverage strong generative priors but commonly rely on <em>text conditioning</em> derived from semantic captioning.
+        Such textual descriptions provide only high-level semantics and lack the spatially aligned visual information required for faithful restoration, leading to a representation gap between abstract semantics and spatially aligned visual details.
+        To address this limitation, we propose <strong>GramSR</strong>, a one-step diffusion-based SR framework that replaces text conditioning with <strong>dense visual features</strong> extracted from the low-resolution input using a pre-trained <strong>DINOv3</strong> encoder.
+        GramSR adopts a <strong>three-stage LoRA architecture</strong>, where pixel-level, semantic-level, and texture-level LoRA modules are trained sequentially.
+        The pixel-level module focuses on degradation removal using \(\ell_2\) loss, the semantic-level module enhances perceptual details via LPIPS and CSD losses, and the texture-level module enforces feature correlation consistency through a <strong>Gram matrix loss</strong> computed from DINOv3 features.
+        At inference, independent guidance scales enable flexible control over degradation removal, semantic enhancement, and texture preservation.
+        Extensive experiments on standard SR benchmarks demonstrate that GramSR consistently outperforms existing one-step diffusion-based methods, achieving superior structural fidelity and texture realism.
+      </p>
+    </div>
+
+    <div class="tldr" data-reveal data-delay="2">
+      <strong>TL;DR.</strong> Captions are a poor guide for pixels. <strong>GramSR</strong> conditions a one-step Stable Diffusion SR model on
+      <em>spatially aligned</em> DINOv3 patch features and adds a third, <em>texture-level</em> LoRA supervised by DINOv3 Gram matrices.
+      It beats one-step competitors such as PiSA-SR, OSEDiff and SinSR on DIV2K, RealSR and DRealSR, in both fidelity (PSNR/SSIM) and perceptual quality (LPIPS/DISTS/FID).
+    </div>
+  </div>
+</section>
+
+<!-- ============== KEY CONTRIBUTIONS ============== -->
+<section id="contributions">
+  <div class="container">
+    <h2 class="section-title" data-reveal>Key Contributions</h2>
+    <div class="key-grid">
+      <div class="key-card" data-reveal data-delay="1">
+        <span class="badge">Conditioning</span>
+        <h4>Visual, not Textual</h4>
+        <p>We drop captioning and tagging models entirely: dense <strong>DINOv3</strong> patch features from the LR input, projected by a lightweight MLP adapter, condition the U-Net with spatially aligned cues.</p>
+      </div>
+      <div class="key-card" data-reveal data-delay="2">
+        <span class="badge">Texture</span>
+        <h4>Gram Matrix Supervision</h4>
+        <p>A third, <strong>texture-level LoRA</strong> aligns second-order statistics (Gram matrices of DINOv3 features) between the SR output and the ground truth, capturing repeated patterns.</p>
+      </div>
+      <div class="key-card" data-reveal data-delay="3">
+        <span class="badge">Training</span>
+        <h4>Three-Stage LoRA</h4>
+        <p>Pixel, semantic and texture objectives are learned by <strong>separate LoRAs trained sequentially</strong>, which avoids interference among objectives. Joint or merged variants perform worse.</p>
+      </div>
+      <div class="key-card" data-reveal data-delay="4">
+        <span class="badge">Inference</span>
+        <h4>Triple Guidance Control</h4>
+        <p>Three independent guidance scales \(\lambda_{\text{pix}}, \lambda_{\text{sem}}, \lambda_{\text{gram}}\) set the strength of degradation removal, semantic enhancement and texture preservation, all in <strong>a single diffusion step</strong>.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============== METHOD ============== -->
+<section id="method">
+  <div class="container">
+    <h2 class="section-title" data-reveal>Method</h2>
+
+    <p class="lead" data-reveal data-delay="1">
+      GramSR casts SR as residual learning in the latent space of a frozen VAE. A single denoising step turns the low-quality latent
+      \(z_L = \mathcal{E}(x_L)\) into the high-quality latent: \(z_H = z_L - \epsilon_\theta(z_L, c)\).
+      Unlike prior work, the conditioning \(c\) is not a text prompt: it comes from <strong>DINOv3 features of the LR image itself</strong>.
+    </p>
+
+    <div class="figure">
+      <img class="figure-img" data-reveal="scale" src="static/images/method.svg" alt="Overview of the GramSR three-stage training framework.">
+      <div class="figure-caption" data-reveal data-delay="1">
+        <strong>Figure 1. Overview of GramSR.</strong> A frozen DINOv3 encoder provides visual conditioning, a frozen VAE encodes and decodes,
+        and the diffusion U-Net carries three sequential LoRA modules. <em>Stage 1:</em> the pixel-level LoRA is trained with a pixel-wise loss.
+        <em>Stage 2:</em> it is frozen and the semantic-level LoRA is trained with perceptual and semantic losses.
+        <em>Stage 3:</em> both are frozen and the texture-level LoRA is trained with the Gram matrix loss.
+      </div>
+    </div>
+
+    <div class="method-grid">
+      <div class="method-card" data-reveal="left" data-delay="1">
+        <span class="step">1</span>
+        <h4>Visual Conditioning with DINOv3</h4>
+        <p>A frozen DINOv3 ViT-B extracts patch features \(\mathbf{F}_{\text{ViT}} = \text{DINOv3}(x_L) \in \mathbb{R}^{N \times d}\) from the LR input.
+        A two-layer MLP adapter (Linear → ReLU → Linear) projects them into the U-Net's cross-attention space, replacing text embeddings.
+        Spatial correspondence is preserved and there is no captioning bottleneck.</p>
+      </div>
+      <div class="method-card" data-reveal="right" data-delay="2">
+        <span class="step">2</span>
+        <h4>Pixel-Level LoRA \(\Delta\theta_{\text{pix}}\)</h4>
+        <p>The first stage targets <strong>degradation removal</strong> (noise, blur, downsampling artifacts) with an \(\ell_2\) reconstruction loss, for accurate pixel-level reconstruction and stable convergence.</p>
+        <p><span class="loss-tag">L_MSE</span></p>
+      </div>
+      <div class="method-card" data-reveal="left" data-delay="3">
+        <span class="step">3</span>
+        <h4>Semantic-Level LoRA \(\Delta\theta_{\text{sem}}\)</h4>
+        <p>With \(\Delta\theta_{\text{pix}}\) frozen, a second LoRA adds <strong>perceptual realism</strong> using LPIPS and Classifier Score Distillation, optimized jointly with MSE so that pixel fidelity is kept.</p>
+        <p><span class="loss-tag">L_MSE</span><span class="loss-tag">L_LPIPS</span><span class="loss-tag">L_CSD</span></p>
+      </div>
+      <div class="method-card" data-reveal="right" data-delay="4">
+        <span class="step">4</span>
+        <h4>Texture-Level LoRA \(\Delta\theta_{\text{gram}}\)</h4>
+        <p>With both previous LoRAs frozen, a third LoRA enforces <strong>texture consistency</strong> by matching the Gram matrices of DINOv3 (ViT-S+) features of the SR output and the ground truth. Patch-to-patch correlations encode texture regardless of exact spatial arrangement.</p>
+        <p><span class="loss-tag">+ L_gram</span></p>
+      </div>
+    </div>
+
+    <h3 class="subsection-title" data-reveal>Gram Matrix Loss</h3>
+    <p data-reveal data-delay="1">
+      Given \(\ell_2\)-normalized DINOv3 features \(\hat{\mathbf{F}}\), the Gram matrix measures the correlation between every pair of patches.
+      The texture LoRA minimizes the Frobenius distance between the Gram matrices of the SR output \(x_H\) and the ground truth \(\bar{x}_H\):
+    </p>
+    <div class="equation" data-reveal data-delay="2">
+      $$G_{ij} = \sum_{k=1}^{d} \hat{F}_{i,k}\,\hat{F}_{j,k}, \qquad
+      \mathcal{L}_{\text{gram}} = \frac{1}{N^2}\,\big\| \mathbf{G}(x_H) - \mathbf{G}(\bar{x}_H) \big\|_F^2$$
+    </div>
+    <p data-reveal data-delay="2">
+      The third stage optimizes
+      \(\mathcal{L} = \lambda_1 \mathcal{L}_{\text{MSE}} + \lambda_2 \mathcal{L}_{\text{LPIPS}} + \lambda_3 \mathcal{L}_{\text{CSD}} + \lambda_4 \mathcal{L}_{\text{gram}}\),
+      with \(\lambda_1 = \lambda_3 = 1\), \(\lambda_2 = 2\) and \(\lambda_4 = 500\).
+    </p>
+
+    <h3 class="subsection-title" data-reveal>Inference with Triple Guidance</h3>
+    <p data-reveal data-delay="1">
+      Each LoRA contributes a residual over the previous stage. The contributions can be re-weighted independently at test time:
+    </p>
+    <div class="equation" data-reveal data-delay="2">
+      $$\epsilon_\theta(z_L) = \epsilon_{\theta_0}(z_L)
+      + \lambda_{\text{pix}}\,\Delta\theta_{\text{pix}}(z_L)
+      + \lambda_{\text{sem}}\,\Delta\theta_{\text{sem}}(z_L)
+      + \lambda_{\text{gram}}\,\Delta\theta_{\text{gram}}(z_L)$$
+    </div>
+    <p data-reveal data-delay="2">
+      Here \(\Delta\theta_{\text{pix}} = \epsilon_{\theta_{\text{pix}}}\) and \(\Delta\theta_i = \epsilon_{\theta_i} - \epsilon_{\theta_{i-1}}\) for \(i \in \{\text{sem}, \text{gram}\}\), following the order \(0 \to \text{pix} \to \text{sem} \to \text{gram}\).
+      Users can trade off fidelity and perceptual texture quality without retraining.
+    </p>
+  </div>
+</section>
+
+<!-- ============== RESULTS ============== -->
+<section id="results">
+  <div class="container">
+    <h2 class="section-title" data-reveal>Results</h2>
+
+    <p data-reveal data-delay="1">
+      We compare GramSR with state-of-the-art <strong>one-step</strong> diffusion SR methods (AdcSR, S3Diff, SinSR, OSEDiff, PiSA-SR) under the same ×4 protocol,
+      on synthetic (DIV2K, 3k samples) and real-world (RealSR, DRealSR) benchmarks. The largest gains appear on real-world data.
+    </p>
+
+    <div class="stats" data-reveal data-delay="2">
+      <div class="stat"><div class="num">+1.33 dB</div><div class="lbl">PSNR on RealSR vs. PiSA-SR</div></div>
+      <div class="stat"><div class="num">+1.46 dB</div><div class="lbl">PSNR on DRealSR vs. PiSA-SR</div></div>
+      <div class="stat"><div class="num">&minus;19%</div><div class="lbl">FID on RealSR vs. PiSA-SR</div></div>
+      <div class="stat"><div class="num">1 step</div><div class="lbl">single denoising step at inference</div></div>
+    </div>
+
+    <h3 class="subsection-title" data-reveal>Comparison with One-Step Diffusion SR Methods</h3>
+    <div data-reveal data-delay="1">
+      <div class="tabs" role="tablist" data-tabs="main">
+        <button class="tab" role="tab" data-target="tab-div2k">DIV2K</button>
+        <button class="tab active" role="tab" data-target="tab-realsr">RealSR</button>
+        <button class="tab" role="tab" data-target="tab-drealsr">DRealSR</button>
+      </div>
+
+      <div class="tab-panel" id="tab-div2k">
+        <div class="table-wrap">
+          <table>
+            <caption><strong>Table 1a.</strong> ×4 SR on DIV2K (synthetic Real-ESRGAN degradations). Best in <strong>bold</strong>, second best <u>underlined</u>.</caption>
+            <thead><tr><th>Method</th><th>PSNR ↑</th><th>SSIM ↑</th><th>LPIPS ↓</th><th>DISTS ↓</th><th>FID ↓</th><th>NIQE ↓</th></tr></thead>
+            <tbody>
+              <tr><td>AdcSR</td><td>23.74</td><td>60.17</td><td>28.53</td><td>18.99</td><td>25.52</td><td><strong>4.36</strong></td></tr>
+              <tr><td>S3Diff</td><td>23.53</td><td>59.33</td><td>25.81</td><td><strong>17.30</strong></td><td><strong>19.51</strong></td><td>4.74</td></tr>
+              <tr><td>SinSR</td><td><u>24.29</u></td><td>60.08</td><td>32.28</td><td>20.49</td><td>37.17</td><td>5.79</td></tr>
+              <tr><td>OSEDiff</td><td>23.72</td><td><u>61.09</u></td><td>29.42</td><td>19.75</td><td>26.34</td><td>4.71</td></tr>
+              <tr><td>PiSA-SR</td><td>23.86</td><td>60.57</td><td><u>28.21</u></td><td>19.30</td><td>25.07</td><td><u>4.57</u></td></tr>
+              <tr class="ours-row"><td>GramSR (Ours)</td><td><strong>24.79</strong></td><td><strong>63.31</strong></td><td><strong>27.18</strong></td><td><u>18.38</u></td><td><u>21.84</u></td><td>4.60</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tab-panel active" id="tab-realsr">
+        <div class="table-wrap">
+          <table>
+            <caption><strong>Table 1b.</strong> ×4 SR on RealSR (real-world). Best in <strong>bold</strong>, second best <u>underlined</u>.</caption>
+            <thead><tr><th>Method</th><th>PSNR ↑</th><th>SSIM ↑</th><th>LPIPS ↓</th><th>DISTS ↓</th><th>FID ↓</th><th>NIQE ↓</th></tr></thead>
+            <tbody>
+              <tr><td>AdcSR</td><td>25.47</td><td>73.01</td><td>28.85</td><td>21.29</td><td>118.42</td><td><u>5.35</u></td></tr>
+              <tr><td>S3Diff</td><td>25.18</td><td>72.69</td><td>27.21</td><td><u>20.05</u></td><td><u>105.09</u></td><td><strong>5.27</strong></td></tr>
+              <tr><td>SinSR</td><td><u>26.18</u></td><td>73.85</td><td>30.50</td><td>23.16</td><td>136.16</td><td>6.03</td></tr>
+              <tr><td>OSEDiff</td><td>25.15</td><td>73.41</td><td>29.20</td><td>21.27</td><td>123.50</td><td>5.64</td></tr>
+              <tr><td>PiSA-SR</td><td>25.48</td><td><u>74.15</u></td><td><u>26.72</u></td><td>20.42</td><td>124.34</td><td>5.51</td></tr>
+              <tr class="ours-row"><td>GramSR (Ours)</td><td><strong>26.81</strong></td><td><strong>76.68</strong></td><td><strong>23.05</strong></td><td><strong>17.91</strong></td><td><strong>100.71</strong></td><td>5.84</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-drealsr">
+        <div class="table-wrap">
+          <table>
+            <caption><strong>Table 1c.</strong> ×4 SR on DRealSR (real-world). Best in <strong>bold</strong>, second best <u>underlined</u>.</caption>
+            <thead><tr><th>Method</th><th>PSNR ↑</th><th>SSIM ↑</th><th>LPIPS ↓</th><th>DISTS ↓</th><th>FID ↓</th><th>NIQE ↓</th></tr></thead>
+            <tbody>
+              <tr><td>AdcSR</td><td>28.10</td><td>77.26</td><td>30.46</td><td>22.00</td><td>134.01</td><td>6.45</td></tr>
+              <tr><td>S3Diff</td><td>27.54</td><td>74.90</td><td>31.09</td><td><u>21.00</u></td><td><u>118.59</u></td><td><u>6.21</u></td></tr>
+              <tr><td>SinSR</td><td>28.22</td><td>75.53</td><td>35.02</td><td>24.77</td><td>176.84</td><td>6.71</td></tr>
+              <tr><td>OSEDiff</td><td>27.92</td><td><u>78.35</u></td><td>29.67</td><td>21.62</td><td>135.53</td><td>6.44</td></tr>
+              <tr><td>PiSA-SR</td><td><u>28.23</u></td><td>77.97</td><td><u>29.63</u></td><td>21.69</td><td>130.61</td><td><strong>6.20</strong></td></tr>
+              <tr class="ours-row"><td>GramSR (Ours)</td><td><strong>29.69</strong></td><td><strong>81.21</strong></td><td><strong>26.03</strong></td><td><strong>19.12</strong></td><td><strong>117.85</strong></td><td>6.42</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="table-note">SSIM, LPIPS and DISTS are reported ×100. PSNR/SSIM are computed on the Y channel (YCbCr).</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============== QUALITATIVE ============== -->
+<section id="qualitative">
+  <div class="container">
+    <h2 class="section-title" data-reveal>Qualitative Results</h2>
+    <p data-reveal data-delay="1">
+      Drag the slider to compare <strong>GramSR</strong> (right) against the LR input, competing methods or the ground truth (left) on real-world RealSR crops.
+      OSEDiff tends to over-smooth, SinSR produces inconsistent textures, and PiSA-SR leaves repetitive patterns imperfect.
+      GramSR keeps both <em>structure</em> and <em>texture</em> coherent.
+    </p>
+
+    <div class="compare-wrap" data-reveal data-delay="2">
+      <div class="compare" id="compare">
+        <img class="base" id="cmp-left" src="static/images/compare/s1_lr.jpg" alt="Reference image">
+        <img class="top" id="cmp-right" src="static/images/compare/s1_gramsr.jpg" alt="GramSR result">
+        <div class="handle" id="cmp-handle"></div>
+        <span class="label left" id="cmp-left-label">LR</span>
+        <span class="label right">GramSR (Ours)</span>
+      </div>
+
+      <div class="compare-controls">
+        <h5>Scene</h5>
+        <div class="thumbs" id="cmp-scenes">
+          <button class="thumb active" data-scene="1" aria-label="Scene 1"><img src="static/images/compare/s1_gramsr.jpg" alt=""></button>
+          <button class="thumb" data-scene="2" aria-label="Scene 2"><img src="static/images/compare/s2_gramsr.jpg" alt=""></button>
+          <button class="thumb" data-scene="3" aria-label="Scene 3"><img src="static/images/compare/s3_gramsr.jpg" alt=""></button>
+        </div>
+        <h5>Compare against</h5>
+        <div class="chip-group" id="cmp-methods">
+          <button class="chip active" data-method="lr" data-label="LR">LR input</button>
+          <button class="chip" data-method="sinsr" data-label="SinSR">SinSR</button>
+          <button class="chip" data-method="osediff" data-label="OSEDiff">OSEDiff</button>
+          <button class="chip" data-method="pisasr" data-label="PiSA-SR">PiSA-SR</button>
+          <button class="chip" data-method="gt" data-label="Ground Truth">Ground Truth</button>
+        </div>
+        <p class="hint">Tip: click or drag anywhere on the image. Arrow keys work too when the image is focused.</p>
+      </div>
+    </div>
+
+    <div class="figure">
+      <img class="figure-img" data-reveal="scale" src="static/images/qualitatives_competitors.jpg" alt="Qualitative comparison on RealSR." loading="lazy">
+      <div class="figure-caption" data-reveal data-delay="1">
+        <strong>Figure 2.</strong> Qualitative comparison on real-world images from RealSR. From left to right: LR input, SinSR, OSEDiff, PiSA-SR, <strong>GramSR (Ours)</strong> and ground truth.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============== ABLATIONS ============== -->
+<section id="ablations">
+  <div class="container">
+    <h2 class="section-title" data-reveal>Ablation Studies</h2>
+
+    <h3 class="subsection-title" data-reveal>Both components matter</h3>
+    <p data-reveal data-delay="1">
+      Starting from a text-conditioned dual-LoRA baseline, <strong>visual conditioning</strong> mainly lifts fidelity (PSNR/SSIM), while the
+      <strong>texture-level LoRA</strong> mainly lowers perceptual errors (LPIPS/DISTS/FID). The two are complementary, and combining them gives the best results.
+    </p>
+    <div data-reveal data-delay="2">
+      <div class="tabs" role="tablist" data-tabs="abl">
+        <button class="tab" role="tab" data-target="abl-div2k">DIV2K</button>
+        <button class="tab active" role="tab" data-target="abl-realsr">RealSR</button>
+        <button class="tab" role="tab" data-target="abl-drealsr">DRealSR</button>
+      </div>
+      <div class="tab-panel" id="abl-div2k">
+        <div class="table-wrap"><table>
+          <caption><strong>Table 2a.</strong> Component ablation on DIV2K.</caption>
+          <thead><tr><th>Variant</th><th>PSNR ↑</th><th>SSIM ↑</th><th>LPIPS ↓</th><th>DISTS ↓</th><th>FID ↓</th><th>NIQE ↓</th></tr></thead>
+          <tbody>
+            <tr><td>Baseline (text cond., 2 LoRAs)</td><td>23.86</td><td>60.57</td><td>28.21</td><td>19.30</td><td>25.07</td><td><strong>4.57</strong></td></tr>
+            <tr><td class="indent">+ Visual Conditioning</td><td>24.62</td><td>63.05</td><td>27.90</td><td>19.03</td><td>24.15</td><td>4.79</td></tr>
+            <tr><td class="indent">+ \(\Delta\theta_{\text{gram}}\) (Third LoRA)</td><td><u>24.76</u></td><td><strong>63.38</strong></td><td><strong>27.10</strong></td><td><u>18.50</u></td><td><u>22.56</u></td><td>4.68</td></tr>
+            <tr class="ours-row"><td>GramSR (Ours)</td><td><strong>24.79</strong></td><td><u>63.31</u></td><td><u>27.18</u></td><td><strong>18.38</strong></td><td><strong>21.84</strong></td><td><u>4.60</u></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="tab-panel active" id="abl-realsr">
+        <div class="table-wrap"><table>
+          <caption><strong>Table 2b.</strong> Component ablation on RealSR.</caption>
+          <thead><tr><th>Variant</th><th>PSNR ↑</th><th>SSIM ↑</th><th>LPIPS ↓</th><th>DISTS ↓</th><th>FID ↓</th><th>NIQE ↓</th></tr></thead>
+          <tbody>
+            <tr><td>Baseline (text cond., 2 LoRAs)</td><td>25.48</td><td>74.15</td><td>26.72</td><td>20.42</td><td>124.34</td><td><strong>5.51</strong></td></tr>
+            <tr><td class="indent">+ Visual Conditioning</td><td><u>26.59</u></td><td>76.01</td><td><u>23.70</u></td><td><u>18.35</u></td><td><u>107.08</u></td><td>5.71</td></tr>
+            <tr><td class="indent">+ \(\Delta\theta_{\text{gram}}\) (Third LoRA)</td><td><u>26.59</u></td><td><u>76.15</u></td><td>24.86</td><td>19.05</td><td>109.32</td><td><u>5.69</u></td></tr>
+            <tr class="ours-row"><td>GramSR (Ours)</td><td><strong>26.81</strong></td><td><strong>76.68</strong></td><td><strong>23.05</strong></td><td><strong>17.91</strong></td><td><strong>100.71</strong></td><td>5.84</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="tab-panel" id="abl-drealsr">
+        <div class="table-wrap"><table>
+          <caption><strong>Table 2c.</strong> Component ablation on DRealSR.</caption>
+          <thead><tr><th>Variant</th><th>PSNR ↑</th><th>SSIM ↑</th><th>LPIPS ↓</th><th>DISTS ↓</th><th>FID ↓</th><th>NIQE ↓</th></tr></thead>
+          <tbody>
+            <tr><td>Baseline (text cond., 2 LoRAs)</td><td>28.23</td><td>77.97</td><td>29.63</td><td>21.69</td><td>130.61</td><td><strong>6.20</strong></td></tr>
+            <tr><td class="indent">+ Visual Conditioning</td><td><u>29.56</u></td><td><u>81.04</u></td><td><u>26.04</u></td><td><u>19.56</u></td><td>126.22</td><td>6.55</td></tr>
+            <tr><td class="indent">+ \(\Delta\theta_{\text{gram}}\) (Third LoRA)</td><td>29.44</td><td>80.61</td><td>27.37</td><td>20.21</td><td><u>123.23</u></td><td><u>6.42</u></td></tr>
+            <tr class="ours-row"><td>GramSR (Ours)</td><td><strong>29.69</strong></td><td><strong>81.21</strong></td><td><strong>26.03</strong></td><td><strong>19.12</strong></td><td><strong>117.85</strong></td><td><u>6.42</u></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <h3 class="subsection-title" data-reveal>Training and conditioning strategies</h3>
+    <p data-reveal data-delay="1">
+      Separating degradation removal, semantic enhancement and texture alignment into <strong>three sequential LoRAs</strong> gives the best fidelity and FID.
+      Applying the Gram loss to early stages hurts. Dense <strong>DINOv3 features</strong> clearly outperform fixed or learnable conditioning tensors.
+    </p>
+    <div class="table-wrap" data-reveal data-delay="2"><table>
+      <caption><strong>Table 3.</strong> Alternative training and conditioning strategies on RealSR.</caption>
+      <thead><tr><th>Variant</th><th>PSNR ↑</th><th>SSIM ↑</th><th>LPIPS ↓</th><th>DISTS ↓</th><th>FID ↓</th><th>NIQE ↓</th></tr></thead>
+      <tbody>
+        <tr class="group-row"><td colspan="7">Training variants</td></tr>
+        <tr><td>Single LoRA (joint training)</td><td>26.66</td><td>76.15</td><td>23.91</td><td>18.17</td><td>103.66</td><td><strong>5.75</strong></td></tr>
+        <tr><td>Single LoRA (merged)</td><td><u>26.75</u></td><td><u>76.59</u></td><td><strong>22.44</strong></td><td><strong>17.47</strong></td><td><u>103.25</u></td><td>6.16</td></tr>
+        <tr><td>Two LoRAs (\(\mathcal{L}_{\text{gram}}\) on both)</td><td>26.39</td><td>75.06</td><td>24.45</td><td>18.87</td><td>109.01</td><td><u>5.64</u></td></tr>
+        <tr class="ours-row"><td>Three LoRAs (GramSR)</td><td><strong>26.81</strong></td><td><strong>76.68</strong></td><td><u>23.05</u></td><td><u>17.91</u></td><td><strong>100.71</strong></td><td>5.84</td></tr>
+        <tr class="group-row"><td colspan="7">Conditioning variants</td></tr>
+        <tr><td>Fixed conditioning tensor</td><td><u>26.37</u></td><td><u>75.54</u></td><td>25.19</td><td><u>18.90</u></td><td><u>110.56</u></td><td><u>5.53</u></td></tr>
+        <tr><td>Learnable conditioning tensor</td><td>26.26</td><td>75.47</td><td><u>25.09</u></td><td>19.19</td><td>113.05</td><td><strong>5.46</strong></td></tr>
+        <tr class="ours-row"><td>Visual conditioning (GramSR)</td><td><strong>26.81</strong></td><td><strong>76.68</strong></td><td><strong>23.05</strong></td><td><strong>17.91</strong></td><td><strong>100.71</strong></td><td>5.84</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 class="subsection-title" data-reveal>Generalization across visual encoders</h3>
+    <p data-reveal data-delay="1">
+      Every visual encoder beats text conditioning. Encoders trained for <strong>dense, self-supervised representations</strong> (DINOv2/DINOv3) work better than
+      multimodal ones (CLIP, SigLIP2). <strong>DINOv3-B</strong> gives the best trade-off: larger is not always better.
+    </p>
+
+    <div data-reveal data-delay="2">
+      <div class="table-wrap"><table>
+        <caption><strong>Table 4.</strong> Visual encoders for conditioning and Gram alignment (RealSR).</caption>
+        <thead><tr><th>Backbone</th><th>PSNR ↑</th><th>SSIM ↑</th><th>LPIPS ↓</th><th>DISTS ↓</th><th>FID ↓</th></tr></thead>
+        <tbody>
+          <tr><td>Text (baseline)</td><td>25.48</td><td>74.15</td><td>26.72</td><td>20.42</td><td>124.34</td></tr>
+          <tr><td>CLIP-B</td><td>26.67</td><td>76.28</td><td>24.06</td><td>18.66</td><td>107.35</td></tr>
+          <tr><td>SigLIP2-B</td><td>26.67</td><td>76.15</td><td>23.51</td><td>18.11</td><td>104.42</td></tr>
+          <tr><td>DINOv2-B</td><td>26.61</td><td>75.75</td><td><u>23.49</u></td><td><strong>17.78</strong></td><td>104.49</td></tr>
+          <tr><td>DINOv3-S+</td><td><u>26.78</u></td><td><u>76.58</u></td><td>23.70</td><td>18.36</td><td>104.73</td></tr>
+          <tr class="ours-row"><td>DINOv3-B</td><td><strong>26.81</strong></td><td><strong>76.68</strong></td><td><strong>23.05</strong></td><td><u>17.91</u></td><td><u>100.71</u></td></tr>
+          <tr><td>DINOv3-L</td><td>26.64</td><td>76.27</td><td>23.53</td><td>18.07</td><td><strong>99.62</strong></td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="table-wrap"><table>
+        <caption><strong>Table 5.</strong> Texture-level LoRA: training weight \(\lambda_4\) and inference scale \(\lambda_{\text{gram}}\) (RealSR).</caption>
+        <thead><tr><th>Setting</th><th>PSNR ↑</th><th>SSIM ↑</th><th>LPIPS ↓</th><th>DISTS ↓</th><th>FID ↓</th></tr></thead>
+        <tbody>
+          <tr class="group-row"><td colspan="6">Training \(\lambda_4\)</td></tr>
+          <tr><td>50</td><td>26.59</td><td>75.98</td><td>23.54</td><td>18.20</td><td>103.09</td></tr>
+          <tr><td>125</td><td>26.65</td><td>76.08</td><td>23.43</td><td><u>18.09</u></td><td><u>101.60</u></td></tr>
+          <tr><td>250</td><td><u>26.69</u></td><td><u>76.28</u></td><td><u>23.48</u></td><td>18.15</td><td>102.15</td></tr>
+          <tr class="ours-row"><td>500</td><td><strong>26.81</strong></td><td><strong>76.68</strong></td><td><strong>23.05</strong></td><td><strong>17.91</strong></td><td><strong>100.71</strong></td></tr>
+          <tr class="group-row"><td colspan="6">Inference \(\lambda_{\text{gram}}\)</td></tr>
+          <tr><td>0.25</td><td>26.72</td><td>76.35</td><td>23.54</td><td>18.24</td><td>105.65</td></tr>
+          <tr><td>0.50</td><td><u>26.81</u></td><td>76.59</td><td>23.37</td><td>18.13</td><td>103.54</td></tr>
+          <tr><td>0.75</td><td><strong>26.84</strong></td><td><strong>76.69</strong></td><td><u>23.21</u></td><td><u>18.00</u></td><td><u>101.72</u></td></tr>
+          <tr class="ours-row"><td>1.0</td><td><u>26.81</u></td><td><u>76.68</u></td><td><strong>23.05</strong></td><td><strong>17.91</strong></td><td><strong>100.71</strong></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <p class="table-note" data-reveal>Increasing \(\lambda_{\text{gram}}\) at inference strengthens texture enhancement: \(1.0\) gives the best perceptual metrics, while \(0.75\) gives the best PSNR/SSIM. This is a fidelity/perception trade-off you can control at inference.</p>
+  </div>
+</section>
+
+<!-- ============== CODE ============== -->
+<section id="code">
+  <div class="container">
+    <h2 class="section-title" data-reveal>Quick Start</h2>
+    <p data-reveal data-delay="1">
+      Inference code and weights are available on <a class="inline-link" href="https://github.com/aimagelab/GramSR" target="_blank" rel="noopener">GitHub</a>.
+      GramSR builds on <strong>Stable Diffusion 2.1</strong>. The DINOv3 encoder (<code class="inline">facebook/dinov3-vitb16-pretrain-lvd1689m</code>) is downloaded automatically.
+      The LoRA and adapter checkpoints ship with the repo. Download <code class="inline">model_12501.pkl</code> from
+      <a class="inline-link" href="https://drive.google.com/file/d/16oWlbvj6Qt8Cps2kTcpWEvj020AemREh/view?usp=sharing" target="_blank" rel="noopener">Google Drive</a>
+      and place it in <code class="inline">weights/checkpoints/</code>.
+    </p>
+    <div class="code-wrap" data-reveal data-delay="2">
+      <button type="button" class="copy-btn" data-copy="code-install">Copy</button>
+<pre class="code" id="code-install">git clone https://github.com/aimagelab/GramSR.git &amp;&amp; cd GramSR
+python3.11 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+pip install -r requirements.txt
+
+python inference.py \
+  --pretrained_model_path /path/to/sd2.1_model \
+  --lora_dir ./weights/checkpoints \
+  --output_dir output/pred</pre>
+    </div>
+    <p data-reveal data-delay="2">
+      GramSR's outputs on RealSR and DRealSR are in <code class="inline">imgs/results/</code>, together with the evaluation script
+      <code class="inline">metrics_calculation.py</code>, so the reported numbers can be reproduced.
+    </p>
+  </div>
+</section>
+
+<!-- ============== BIBTEX ============== -->
+<section id="bibtex">
+  <div class="container">
+    <h2 class="section-title" data-reveal>Citation</h2>
+    <div class="bibtex-wrap" data-reveal data-delay="1">
+      <button type="button" class="copy-btn" data-copy="bib">Copy</button>
+<pre class="bibtex" id="bib">@inproceedings{fdoronzio2026gramsr,
+  title={{GramSR: Visual Feature Conditioning for Diffusion-Based Super-Resolution}},
+  author={D'Oronzio, Fabio and Putamorsi, Federico and Zini, Leonardo and Cornia, Marcella and Baraldi, Lorenzo},
+  booktitle={International Conference on Pattern Recognition},
+  year={2026}
+}</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ============== ACKNOWLEDGEMENTS ============== -->
+<section id="ack">
+  <div class="container">
+    <h2 class="section-title" data-reveal>Acknowledgments</h2>
+    <p data-reveal data-delay="1">
+      This work has been conducted under a research grant co-funded by <strong>Maticad s.r.l.</strong> and supported by the EU Horizon project
+      <strong>ELIAS</strong> (No. 101120237). We further acknowledge the <strong>CINECA</strong> award, under the ISCRA initiative, for the availability of high-performance computing resources.
+    </p>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <p><a href="https://aimagelab.ing.unimore.it" target="_blank" rel="noopener">AImageLab</a> &middot; University of Modena and Reggio Emilia</p>
+  </div>
+</footer>
+
+<script src="static/js/main.js"></script>
+</body>
+</html>
